@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <title>WDCA Converter - GAW Bukit Kototabang</title>
+    <style>
+      * { box-sizing: border-box; }
+      body {
+        font-family: system-ui, -apple-system, sans-serif;
+        max-width: 680px;
+        margin: 40px auto;
+        padding: 0 16px;
+        color: #1a1a1a;
+        background: #f8fafc;
+      }
+      h1 { font-size: 1.4rem; margin-bottom: 4px; }
+      .subtitle { color: #666; font-size: 0.9rem; margin-bottom: 24px; }
+      .card {
+        background: white;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 28px;
+        margin-top: 16px;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+      }
+      .db-status {
+        padding: 12px 16px;
+        border-radius: 8px;
+        font-size: 0.88rem;
+        margin-bottom: 16px;
+      }
+      .db-ok { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+      .db-err { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+      label {
+        display: block;
+        margin-top: 18px;
+        font-weight: 600;
+        font-size: 0.9rem;
+      }
+      label:first-child { margin-top: 0; }
+      select {
+        display: block;
+        margin-top: 6px;
+        width: 100%;
+        padding: 10px 12px;
+        border: 1px solid #d1d5db;
+        border-radius: 8px;
+        font-size: 0.95rem;
+        background: white;
+      }
+      button {
+        margin-top: 28px;
+        padding: 12px 28px;
+        background: #1a56db;
+        color: white;
+        border: none;
+        border-radius: 8px;
+        cursor: pointer;
+        font-size: 1rem;
+        font-weight: 500;
+        transition: background 0.15s;
+      }
+      button:hover { background: #1543a8; }
+      button:disabled { background: #94a3b8; cursor: not-allowed; }
+      .flash {
+        background: #fef2f2;
+        color: #991b1b;
+        padding: 12px 16px;
+        border-radius: 8px;
+        margin-top: 12px;
+        border: 1px solid #fecaca;
+        font-size: 0.9rem;
+      }
+      .hint {
+        color: #64748b;
+        font-size: 0.82rem;
+        margin-top: 4px;
+        line-height: 1.4;
+      }
+      .info-table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 8px;
+        font-size: 0.85rem;
+      }
+      .info-table td {
+        padding: 5px 8px;
+        border-bottom: 1px solid #f1f5f9;
+      }
+      .info-table td:first-child {
+        color: #64748b;
+        width: 110px;
+      }
+      .footer {
+        text-align: center;
+        margin-top: 32px;
+        font-size: 0.78rem;
+        color: #94a3b8;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>WDCA Data Converter</h1>
+    <p class="subtitle">Stasiun GAW Bukit Kototabang (ID1013R)</p>
+
+    {% with messages = get_flashed_messages() %}
+      {% if messages %}
+        {% for m in messages %}
+          <div class="flash">{{ m }}</div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+
+    {% if not db_exists %}
+      <div class="db-status db-err">
+        Database tidak ditemukan.<br>
+        <small>Letakkan file <code>gawdata_full.db</code> di folder yang sama dengan program ini.</small>
+      </div>
+    {% else %}
+      <div class="db-status db-ok">
+        Database terhubung: <code>gawdata_full.db</code>
+      </div>
+    {% endif %}
+
+    <div class="card">
+      <form action="/convert" method="post">
+        <label for="parameter">Parameter</label>
+        <select name="parameter" id="parameter">
+          {% for key, p in parameters.items() %}
+            <option value="{{ key }}">{{ p.label }} ({{ p.component }}, {{ p.unit }})</option>
+          {% endfor %}
+        </select>
+        <div class="hint">
+          PM10 &amp; PM2.5: data per jam langsung dari database.<br>
+          Ozon: data per menit diagregasi ke rata-rata per jam.
+        </div>
+
+        <label for="year">Tahun Data</label>
+        <select name="year" id="year" {% if not all_years %}disabled{% endif %}>
+          {% if all_years %}
+            {% for y in all_years %}
+              <option value="{{ y }}">{{ y }}</option>
+            {% endfor %}
+          {% else %}
+            <option value="">-- Tidak ada data --</option>
+          {% endif %}
+        </select>
+        <div class="hint">
+          Pilih tahun yang akan dikonversi. Satu file .nas per tahun per parameter.
+        </div>
+
+        <button type="submit" {% if not db_exists or not all_years %}disabled{% endif %}>
+          Konversi ke Format EBAS
+        </button>
+      </form>
+    </div>
+
+    {% if available_years %}
+    <div class="card">
+      <label style="margin-top:0">Data Tersedia di Database</label>
+      <table class="info-table">
+        {% for key, years in available_years.items() %}
+        <tr>
+          <td>{{ parameters[key].label }}</td>
+          <td>
+            {% if years %}
+              {{ years[0] }} - {{ years[-1] }} ({{ years|length }} tahun)
+            {% else %}
+              <em style="color:#94a3b8">Tidak ada data</em>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </table>
+    </div>
+    {% endif %}
+
+    <div class="footer">
+      WDCA Converter &mdash; Stasiun Pemantau Atmosfer Global Bukit Kototabang
+    </div>
+  </body>
+</html>

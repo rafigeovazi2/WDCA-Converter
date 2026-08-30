@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Hasil Konversi - WDCA Converter</title>
+    <style>
+      * { box-sizing: border-box; }
+      body {
+        font-family: system-ui, -apple-system, sans-serif;
+        max-width: 680px;
+        margin: 40px auto;
+        padding: 0 16px;
+        color: #1a1a1a;
+        background: #f8fafc;
+      }
+      h1 { font-size: 1.4rem; margin-bottom: 4px; }
+      .subtitle { color: #666; font-size: 0.9rem; margin-bottom: 24px; }
+      .card {
+        background: white;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 28px;
+        margin-top: 16px;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+      }
+      .success-badge {
+        display: inline-block;
+        background: #ecfdf5;
+        color: #065f46;
+        padding: 6px 14px;
+        border-radius: 20px;
+        font-size: 0.85rem;
+        font-weight: 600;
+        border: 1px solid #a7f3d0;
+        margin-bottom: 16px;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 8px;
+      }
+      td {
+        padding: 8px 6px;
+        border-bottom: 1px solid #f1f5f9;
+        font-size: 0.88rem;
+      }
+      td:first-child {
+        color: #64748b;
+        width: 200px;
+      }
+      td:last-child {
+        font-weight: 500;
+      }
+      .warn {
+        background: #fffbeb;
+        border: 1px solid #fcd34d;
+        padding: 14px 18px;
+        border-radius: 10px;
+        margin-top: 20px;
+        color: #92400e;
+        font-size: 0.88rem;
+        line-height: 1.5;
+      }
+      .warn strong { display: block; margin-bottom: 6px; }
+      .warn ul { margin: 4px 0 0 0; padding-left: 20px; }
+      a.button {
+        display: inline-block;
+        margin-top: 24px;
+        padding: 12px 28px;
+        background: #1a56db;
+        color: white;
+        border-radius: 8px;
+        text-decoration: none;
+        font-weight: 500;
+        font-size: 0.95rem;
+        transition: background 0.15s;
+      }
+      a.button:hover { background: #1543a8; }
+      a.back {
+        display: inline-block;
+        margin-top: 14px;
+        margin-left: 12px;
+        font-size: 0.9rem;
+        color: #1a56db;
+        text-decoration: none;
+      }
+      a.back:hover { text-decoration: underline; }
+      .filename {
+        background: #f1f5f9;
+        padding: 10px 14px;
+        border-radius: 8px;
+        font-family: monospace;
+        font-size: 0.8rem;
+        word-break: break-all;
+        margin-top: 12px;
+        color: #334155;
+      }
+      .footer {
+        text-align: center;
+        margin-top: 32px;
+        font-size: 0.78rem;
+        color: #94a3b8;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Konversi Berhasil</h1>
+    <p class="subtitle">{{ parameter }} - Tahun {{ year }}</p>
+
+    <div class="card">
+      <span class="success-badge">File EBAS berhasil dibuat</span>
+
+      <div class="filename">{{ stats.filename }}</div>
+
+      <table>
+        <tr>
+          <td>NLHEAD (baris header)</td>
+          <td>{{ stats.nlhead }}</td>
+        </tr>
+        <tr>
+          <td>NV (variabel dependen)</td>
+          <td>{{ stats.nv }}</td>
+        </tr>
+        <tr>
+          <td>Rentang data</td>
+          <td>{{ stats.start_date }} s/d {{ stats.end_date }}</td>
+        </tr>
+        <tr>
+          <td>Total baris data</td>
+          <td>{{ stats.total_rows }}</td>
+        </tr>
+        <tr>
+          <td>Data valid (flag 0.000)</td>
+          <td>{{ stats.valid }}</td>
+        </tr>
+        <tr>
+          <td>Data missing (flag 0.999)</td>
+          <td>{{ stats.missing }}</td>
+        </tr>
+        <tr>
+          <td>Data invalid/alarm (flag 0.111)</td>
+          <td>{{ stats.invalid }}</td>
+        </tr>
+      </table>
+
+      {% if stats.unknown_alarm_codes %}
+      <div class="warn">
+        <strong>Kode alarm tidak dikenali ditemukan:</strong>
+        <ul>
+          {% for code in stats.unknown_alarm_codes %}
+            <li><code>{{ code }}</code></li>
+          {% endfor %}
+        </ul>
+        Kode ini ditandai sebagai invalid (flag 0.111). Konfirmasi ke staf
+        arti kode ini sebelum submit ke WDCA.
+      </div>
+      {% endif %}
+
+      <a class="button" href="/download/{{ download_name }}">
+        Download File .nas
+      </a>
+      <a class="back" href="/">Konversi parameter/tahun lain</a>
+    </div>
+
+    <div class="footer">
+      WDCA Converter &mdash; Stasiun Pemantau Atmosfer Global Bukit Kototabang
+    </div>
+  </body>
+</html>
