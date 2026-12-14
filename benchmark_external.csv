@@ -1,0 +1,112 @@
+source,ref_id,raw_name,raw_unit,gold_key
+EBAS,comp:pm10_mass,pm10_mass,ug/m3,pm10_mass
+EBAS,lookup:pm10,pm10,ug/m3,pm10_mass
+EBAS,comp:pm25_mass,pm25_mass,ug/m3,pm25_mass
+EBAS,lookup:pm25,pm25,ug/m3,pm25_mass
+EBAS,comp:ozone,ozone,ug/m3,ozone
+EBAS,lookup:O3,O3,ug/m3,ozone
+EBAS,comp:pressure,pressure,hPa,pressure
+EBAS,comp:temperature,temperature,deg C,temperature
+EBAS,comp:relative_humidity,relative_humidity,%,relative_humidity
+EBAS,comp:wind_speed,wind_speed,m/s,wind_speed
+EBAS,comp:wind_direction,wind_direction,deg,wind_direction
+EBAS,comp:pm1_mass,pm1_mass,ug/m3,
+EBAS,comp:pm10_pm25_mass,pm10_pm25_mass,ug/m3,
+EBAS,comp:dewpoint_temperature,dewpoint_temperature,deg C,
+EBAS,comp:equivalent_black_carbon,equivalent_black_carbon,ug/m3,
+EBAS,comp:elemental_carbon,elemental_carbon,ug C/m3,
+EBAS,comp:organic_carbon,organic_carbon,ug C/m3,
+EBAS,comp:total_carbon,total_carbon,ug C/m3,
+EBAS,comp:organic_mass,organic_mass,ug/m3,
+EBAS,comp:aerosol_absorption_coefficient,aerosol_absorption_coefficient,1/Mm,
+EBAS,comp:aerosol_light_scattering_coefficient,aerosol_light_scattering_coefficient,1/Mm,
+EBAS,comp:aerosol_optical_depth,aerosol_optical_depth,no unit,
+EBAS,comp:particle_number_concentration,particle_number_concentration,1/cm3,
+EBAS,comp:sulphur_dioxide,sulphur_dioxide,ug S/m3,
+EBAS,comp:nitrogen_dioxide,nitrogen_dioxide,ug N/m3,
+EBAS,comp:nitrogen_monoxide,nitrogen_monoxide,ug N/m3,
+EBAS,comp:carbon_monoxide,carbon_monoxide,nmol/mol,
+EBAS,comp:carbon_dioxide,carbon_dioxide,umol/mol,
+EBAS,comp:methane,methane,nmol/mol,
+EBAS,comp:water_vapor,water_vapor,umol/mol,
+EBAS,comp:precipitation_amount,precipitation_amount,mm,
+EBAS,comp:downward_solar_radiation_flux_density,downward_solar_radiation_flux_density,W/m2,
+EBAS,comp:UVA_radiation,UVA_radiation,W/m2,
+EBAS,comp:gust,gust,m/s,
+CF,entry:mass_concentration_of_pm10_ambient_aerosol_particles_in_air,mass_concentration_of_pm10_ambient_aerosol_particles_in_air,kg m-3,pm10_mass
+CF,alias:mass_concentration_of_pm10_ambient_aerosol_in_air,mass_concentration_of_pm10_ambient_aerosol_in_air,kg m-3,pm10_mass
+CF,entry:mass_concentration_of_pm2p5_ambient_aerosol_particles_in_air,mass_concentration_of_pm2p5_ambient_aerosol_particles_in_air,kg m-3,pm25_mass
+CF,alias:mass_concentration_of_pm2p5_ambient_aerosol_in_air,mass_concentration_of_pm2p5_ambient_aerosol_in_air,kg m-3,pm25_mass
+CF,entry:mole_fraction_of_ozone_in_air,mole_fraction_of_ozone_in_air,1,ozone
+CF,alias:mole_fraction_of_o3_in_air,mole_fraction_of_o3_in_air,1,ozone
+CF,entry:mass_concentration_of_ozone_in_air,mass_concentration_of_ozone_in_air,kg m-3,ozone
+CF,entry:air_pressure,air_pressure,Pa,pressure
+CF,entry:surface_air_pressure,surface_air_pressure,Pa,pressure
+CF,entry:air_temperature,air_temperature,K,temperature
+CF,entry:relative_humidity,relative_humidity,1,relative_humidity
+CF,entry:wind_speed,wind_speed,m s-1,wind_speed
+CF,entry:wind_from_direction,wind_from_direction,degree,wind_direction
+CF,entry:mass_concentration_of_pm1_ambient_aerosol_particles_in_air,mass_concentration_of_pm1_ambient_aerosol_particles_in_air,kg m-3,
+CF,entry:atmosphere_optical_thickness_due_to_pm10_ambient_aerosol_particles,atmosphere_optical_thickness_due_to_pm10_ambient_aerosol_particles,1,
+CF,entry:atmosphere_mass_content_of_ozone,atmosphere_mass_content_of_ozone,kg m-2,
+CF,entry:air_pressure_at_mean_sea_level,air_pressure_at_mean_sea_level,Pa,
+CF,entry:air_pressure_anomaly,air_pressure_anomaly,Pa,
+CF,entry:dew_point_temperature,dew_point_temperature,K,
+CF,entry:soil_temperature,soil_temperature,K,
+CF,entry:surface_temperature,surface_temperature,K,
+CF,entry:air_potential_temperature,air_potential_temperature,K,
+CF,entry:specific_humidity,specific_humidity,1,
+CF,entry:humidity_mixing_ratio,humidity_mixing_ratio,1,
+CF,entry:wind_speed_of_gust,wind_speed_of_gust,m s-1,
+CF,entry:wind_to_direction,wind_to_direction,degree,
+CF,entry:eastward_wind,eastward_wind,m s-1,
+CF,entry:northward_wind,northward_wind,m s-1,
+CF,entry:mole_fraction_of_sulfur_dioxide_in_air,mole_fraction_of_sulfur_dioxide_in_air,1,
+CF,entry:mole_fraction_of_nitrogen_dioxide_in_air,mole_fraction_of_nitrogen_dioxide_in_air,1,
+CF,entry:mole_fraction_of_carbon_monoxide_in_air,mole_fraction_of_carbon_monoxide_in_air,1,
+CF,entry:precipitation_amount,precipitation_amount,kg m-2,
+CF,entry:surface_downwelling_shortwave_flux_in_air,surface_downwelling_shortwave_flux_in_air,W m-2,
+EPA,81102:name,PM10 Total 0-10um STP,ug/m3,pm10_mass
+EPA,85101:name,PM10 - LC,ug/m3,pm10_mass
+EPA,81102:abbr,PM10,ug/m3,pm10_mass
+EPA,88101:name,PM2.5 - Local Conditions,ug/m3,pm25_mass
+EPA,81104:name,PM2.5 STP,ug/m3,pm25_mass
+EPA,81104:abbr,PM2.5,ug/m3,pm25_mass
+EPA,88500:name,PM2.5 Total Atmospheric,ug/m3,pm25_mass
+EPA,44201:name,Ozone,ppm,ozone
+EPA,44201:abbr,O3,ppm,ozone
+EPA,64101:name,Barometric pressure,mbar,pressure
+EPA,64101:abbr,BPRES,mbar,pressure
+EPA,68108:name,Average Ambient Pressure,mmHg,pressure
+EPA,68108:abbr,BP,mmHg,pressure
+EPA,62101:name,Outdoor Temperature,degF,temperature
+EPA,68105:name,Average Ambient Temperature,degC,temperature
+EPA,68105:abbr,Temp,degC,temperature
+EPA,62201:name,Relative Humidity,%,relative_humidity
+EPA,62201:abbr,RHUM,%,relative_humidity
+EPA,61103:name,Wind Speed - Resultant,knots,wind_speed
+EPA,61101:name,Wind Speed - Scalar,knots,wind_speed
+EPA,61104:name,Wind Direction - Resultant,deg,wind_direction
+EPA,61102:name,Wind Direction - Scalar,deg,wind_direction
+EPA,86101:name,PM10-2.5 - Local Conditions,ug/m3,
+EPA,85313:name,Black Carbon PM10 LC,ug/m3,
+EPA,88313:name,Black Carbon PM2.5 at 880 nm,ug/m3,
+EPA,88351:name,Organic Carbon PM2.5 LC,ug/m3,
+EPA,62103:name,Dew Point,degF,
+EPA,62107:name,Indoor Temperature,degF,
+EPA,62108:name,Soil Temperature,degF,
+EPA,62102:name,Virtual Temperature,degF,
+EPA,62106:name,Temperature Difference,degC,
+EPA,68104:name,Ambient Max Temperature,degC,
+EPA,68107:name,Sample Max Baro Pressure,mmHg,
+EPA,62202:name,Relative Humidity Factor,%,
+EPA,61105:name,Peak Wind Gust,knots,
+EPA,61109:name,Vertical Wind Speed,knots,
+EPA,61112:name,Vert Wind Direction,deg,
+EPA,61111:name,Std Dev Hz Wind Speed,knots,
+EPA,61106:name,Std Dev Hz Wind Direction,deg,
+EPA,42401:name,Sulfur dioxide,ppb,
+EPA,42602:name,Nitrogen dioxide (NO2),ppb,
+EPA,42101:name,Carbon monoxide,ppm,
+EPA,63301:name,Solar radiation,langley/min,
+EPA,65102:name,Rain/melt precipitation,inch,

@@ -16,7 +16,6 @@ Struktur output mengikuti template resmi WDCA:
 
 import sqlite3
 import math
-import os
 from datetime import datetime, timedelta
 
 
@@ -189,17 +188,31 @@ def get_available_years(db_path):
 # PENGAMBILAN DATA
 # =============================================================================
 def fetch_hourly_rows(conn, table, value_col, flag_col, alarm_col, start_date, end_date):
-    """Ambil data per jam langsung (untuk PM10 / PM25)."""
+    """Ambil data per jam langsung (untuk PM10 / PM25).
+
+    flag_col boleh None bila tabel tidak punya kolom flag khusus
+    (mis. kolom meteorologi); alarm tetap diambil bila tersedia.
+    """
     cur = conn.cursor()
+    if flag_col:
+        select_part = f'SELECT dtm, "{value_col}", "{flag_col}", "{alarm_col}" '
+        select_part += f'FROM "{table}" '
+    else:
+        select_part = f'SELECT dtm, "{value_col}", "{alarm_col}" '
+        select_part += f'FROM "{table}" '
     query = (
-        f'SELECT dtm, "{value_col}", "{flag_col}", "{alarm_col}" '
-        f'FROM "{table}" '
-        f'WHERE dtm >= ? AND dtm <= ? '
-        f'ORDER BY dtm'
+        select_part +
+        'WHERE dtm >= ? AND dtm <= ? '
+        'ORDER BY dtm'
     )
     cur.execute(query, [start_date, end_date + " 23:59:59"])
     rows = []
-    for dtm_str, value, flag_raw, alarm_raw in cur.fetchall():
+    for tup in cur.fetchall():
+        if flag_col:
+            dtm_str, value, flag_raw, alarm_raw = tup
+        else:
+            dtm_str, value, alarm_raw = tup
+            flag_raw = None
         try:
             dt = datetime.strptime(dtm_str[:19], "%Y-%m-%d %H:%M:%S")
         except (ValueError, TypeError):
@@ -214,18 +227,30 @@ def fetch_hourly_rows(conn, table, value_col, flag_col, alarm_col, start_date, e
 
 
 def fetch_and_aggregate_hourly(conn, table, value_col, flag_col, alarm_col, start_date, end_date):
-    """Ambil data per menit lalu rata-ratakan ke per jam (untuk Ozon)."""
+    """Ambil data per menit lalu rata-ratakan ke per jam (untuk Ozon).
+
+    flag_col boleh None bila tabel tidak punya kolom flag khusus.
+    """
     cur = conn.cursor()
+    if flag_col:
+        select_part = f'SELECT dtm, "{value_col}", "{flag_col}", "{alarm_col}" '
+    else:
+        select_part = f'SELECT dtm, "{value_col}", "{alarm_col}" '
     query = (
-        f'SELECT dtm, "{value_col}", "{flag_col}", "{alarm_col}" '
+        select_part +
         f'FROM "{table}" '
-        f'WHERE dtm >= ? AND dtm <= ? '
-        f'ORDER BY dtm'
+        'WHERE dtm >= ? AND dtm <= ? '
+        'ORDER BY dtm'
     )
     cur.execute(query, [start_date, end_date + " 23:59:59"])
 
     buckets = {}  # hour_start -> list of (value, alarm)
-    for dtm_str, value, flag_raw, alarm_raw in cur.fetchall():
+    for tup in cur.fetchall():
+        if flag_col:
+            dtm_str, value, flag_raw, alarm_raw = tup
+        else:
+            dtm_str, value, alarm_raw = tup
+            flag_raw = None
         try:
             dt = datetime.strptime(dtm_str[:19], "%Y-%m-%d %H:%M:%S")
         except (ValueError, TypeError):
@@ -594,10 +619,394 @@ def convert(db_path, param_key, year):
             f"Pastikan database memiliki data pada rentang tersebut."
         )
 
-    # Isi gap supaya setiap jam lengkap
-    rows = fill_hourly_gaps(rows)
+    # Isi gap untuk SELURUH tahun (metadata Period code: 1y menuntut
+    # rentang Jan-Des lengkap, bukan hanya rentang data yang tersedia)
+    rows = fill_hourly_gaps(
+        rows,
+        start=datetime(int(year), 1, 1),
+        end=datetime(int(year), 12, 31, 23, 0, 0),
+    )
 
     # Bangun file .nas
     result = build_nas_content(param_key, rows)
 
     return result
+
+
+# =============================================================================
+# MESIN TEMPLATE-DRIVEN (Opsi 2)
+# =============================================================================
+# Registry sumber data: kunci kanonik -> cara mengambil data dari database.
+# Pemetaan variabel template dilakukan terhadap registry ini.
+# pm10/pm25/o3 mewarisi metadata instrumen dari PARAM_CONFIG.
+DATA_SOURCES = {
+    "pm10_mass": {**PARAM_CONFIG["pm10"], "column": "PM10",
+                  "label": "PM10 mass concentration"},
+    "pm25_mass": {**PARAM_CONFIG["pm25"], "column": "PM25",
+                  "label": "PM2.5 mass concentration"},
+    "ozone": {**PARAM_CONFIG["o3"], "column": "O3", "label": "Ozone"},
+    "pressure": {
+        "table": "tblpm10", "column": "BP", "unit": "hPa",
+        "label": "Barometric pressure", "aggregation": False,
+    },
+    "temperature": {
+        "table": "tblpm10", "column": "AT", "unit": "degC",
+        "label": "Ambient temperature", "aggregation": False,
+    },
+    "relative_humidity": {
+        "table": "tblpm10", "column": "RH", "unit": "%",
+        "label": "Relative humidity", "aggregation": False,
+    },
+    "wind_speed": {
+        "table": "tblpm10", "column": "WS", "unit": "m/s",
+        "label": "Wind speed", "aggregation": False,
+    },
+    "wind_direction": {
+        "table": "tblpm10", "column": "WD", "unit": "degrees",
+        "label": "Wind direction", "aggregation": False,
+    },
+}
+
+# Konversi satuan yang diketahui: (source_key, satuan template ternormalisasi)
+# -> fungsi transformasi. DB menyimpan suhu dalam derajat Celsius.
+UNIT_CONVERSIONS = {
+    ("temperature", "k"): lambda v: v + 273.15,
+    ("temperature", "kelvin"): lambda v: v + 273.15,
+}
+
+# Kunci metadata yang nilai contoh template-nya harus dikosongkan
+# (mencegah data contoh stasiun lain bocor ke berkas keluaran).
+METADATA_BLANK_KEYS = {
+    "Station AIRS-ID", "Station other IDs",
+    "Calibration scale", "Calibration standard ID", "Secondary standard ID",
+    "QA1 measure ID", "QA1 date", "Comment",
+}
+
+
+def _decimals_from_vmiss(vmiss_token):
+    """Tentukan jumlah desimal output dari token VMISS (min 2, maks 6)."""
+    frac = vmiss_token.split(".")[-1] if "." in vmiss_token else ""
+    d = len(frac)
+    if d < 2:
+        d = 2
+    return min(d, 6)
+
+
+def _format_value(value, vmiss_token):
+    """Format nilai data, atau kembalikan token VMISS apa adanya bila kosong."""
+    if value is None:
+        return vmiss_token
+    return f"{value:.{_decimals_from_vmiss(vmiss_token)}f}"
+
+
+def _fetch_series(conn, src, start_date, end_date):
+    """Ambil satu sumber data, gap-fill tahunan, kembalikan dict jam -> row."""
+    table, col = src["table"], src["column"]
+    agg = src.get("needs_aggregation", src.get("aggregation", False))
+    # Kolom alarm opsional: sumber meteorologi tidak punya kolom flag sendiri
+    alarm_col = src.get("alarm_col", "Alarms")
+    yr = int(start_date[:4])
+    if agg:
+        rows = fetch_and_aggregate_hourly(
+            conn, table, col, None, alarm_col, start_date, end_date)
+    else:
+        rows = fetch_hourly_rows(
+            conn, table, col, None, alarm_col, start_date, end_date)
+    # Gap fill untuk seluruh tahun agar Period code: 1y konsisten
+    rows = fill_hourly_gaps(
+        rows,
+        start=datetime(yr, 1, 1),
+        end=datetime(yr, 12, 31, 23, 0, 0),
+    )
+    return {r["datetime"]: r for r in rows}
+
+
+def build_from_template(db_path, template_lines, mapping, year):
+    """Bangun berkas .nas mengikuti struktur template yang diunggah staf.
+
+    Args:
+        template_lines: isi template (list of str) hasil unggahan
+        mapping: dict {index_variabel: source_key DATA_SOURCES atau ''}
+                 '' berarti variabel diisi kode missing (VMISS)
+        year: tahun data yang diproses
+
+    Struktur header, VNAME, VMISS, metadata, dan judul kolom semuanya
+    diambil dari template; NLHEAD/NNCOML dihitung ulang otomatis.
+    """
+    import template_parser
+
+    year = str(year)
+    start_date = f"{year}-01-01"
+    end_date = f"{year}-12-31"
+
+    parsed = template_parser.parse_template(template_lines)
+    nv = parsed["nv"]
+
+    # Resolusi mapping + kumpulkan sumber yang perlu diambil
+    resolved = {}          # index -> source key ('' bila missing)
+    needed = {}            # source_key -> src config
+    for i, vname in enumerate(parsed["vnames"]):
+        low = vname.lower()
+        if low.startswith("end_time") or low.startswith("numflag"):
+            continue
+        key = mapping.get(i, "")
+        resolved[i] = key
+        if key:
+            needed[key] = DATA_SOURCES[key]
+
+    if not needed:
+        raise ValueError(
+            "Tidak ada variabel template yang dipetakan ke sumber data. "
+            "Konfirmasi pemetaan terlebih dahulu."
+        )
+
+    conn = connect_db(db_path)
+    try:
+        series = {k: _fetch_series(conn, src, start_date, end_date)
+                  for k, src in needed.items()}
+    finally:
+        conn.close()
+
+    # Sumber utama: sumber data dari variabel data pertama yang terpetakan
+    primary_idx = next(i for i in range(nv) if resolved.get(i))
+    primary_key = resolved[primary_idx]
+    primary_src = needed[primary_key]
+    primary_comp = template_parser.extract_component(parsed["vnames"][primary_idx])
+    primary_unit = template_parser.extract_unit(parsed["vnames"][primary_idx])
+
+    # Grid waktu gabungan (per jam) dari semua sumber
+    all_hours = set()
+    for d in series.values():
+        all_hours.update(d.keys())
+    if not all_hours:
+        raise ValueError(
+            f"Tidak ada data pada tahun {year} untuk sumber yang dipetakan."
+        )
+    grid = fill_hourly_gaps(
+        [{"datetime": h} for h in sorted(all_hours)])
+    grid_hours = [r["datetime"] for r in grid]
+    start_dt, revision_dt = grid_hours[0], datetime.now()
+    ref_point = datetime(start_dt.year, 1, 1)
+
+    # Konversi satuan bila template memintanya
+    conversions = {}
+    for key in needed:
+        unit_tpl = None
+        for i, k in resolved.items():
+            if k == key:
+                unit_tpl = template_parser.extract_unit(parsed["vnames"][i])
+                break
+        conv = UNIT_CONVERSIONS.get((key, template_parser.normalize(unit_tpl or "")))
+        if conv:
+            conversions[key] = conv
+
+    # ---------- metadata ----------
+    # Nilai komputasi & stasiun menggantikan nilai contoh template;
+    # kunci yang tidak dikenal mempertahankan isi template.
+    # Bila sumber utama tidak memuat metadata instrumen (mis. variabel
+    # meteorologi), pakai sumber terpetakan lain yang memilikinya.
+    instrument_src = primary_src
+    if not primary_src.get("inst_type"):
+        for src in needed.values():
+            if src.get("inst_type"):
+                instrument_src = src
+                break
+    filename = (
+        f"{STATION['station_code']}."
+        f"{start_dt.strftime('%Y%m%d%H%M%S')}."
+        f"{revision_dt.strftime('%Y%m%d%H%M%S')}."
+        f"{instrument_src.get('inst_type', 'unknown_instrument')}."
+        f"{primary_comp}.{primary_src.get('matrix', 'unknown')}."
+        f"1y.1h."
+        f"{STATION['lab_code']}_{instrument_src.get('inst_mfr', '')}_{instrument_src.get('inst_model', '')}."
+        f"{instrument_src.get('method_ref', 'unknown_method')}.lev2.nas"
+    )
+
+    instr = {k: str(v) for k, v in instrument_src.items()}
+    fills = {
+        "Station code": STATION["station_code"],
+        "Platform code": STATION["platform_code"],
+        "Laboratory code": STATION["lab_code"],
+        "Station name": STATION["station_gaw_name"],
+        "Station GAW-Name": STATION["station_gaw_name"],
+        "Station GAW-ID": STATION["station_gaw_id"],
+        "Station WDCA-ID": STATION["station_wdca_id"],
+        "Station state/province": STATION["station_state"],
+        "Station latitude": STATION["latitude"],
+        "Station longitude": STATION["longitude"],
+        "Station altitude": STATION["altitude"],
+        "Measurement latitude": STATION["latitude"],
+        "Measurement longitude": STATION["longitude"],
+        "Measurement altitude": STATION["altitude"],
+        "Measurement height": "5m",
+        "Station land use": "Forest",
+        "Station setting": "Mountain",
+        "Station GAW type": "G",
+        "Station WMO region": "5",
+        "Originator": STATION["originator"],
+        "Submitter": STATION["submitter"],
+        "File creation": revision_dt.strftime("%Y%m%d%H%M%S"),
+        "Startdate": start_dt.strftime("%Y%m%d%H%M%S"),
+        "Revision date": revision_dt.strftime("%Y%m%d") + "000000",
+        "File name": filename,
+        "Component": primary_comp,
+        "Unit": primary_unit,
+        "Matrix": primary_src.get("matrix", ""),
+        "Timezone": "UTC",
+        "Statistics": "arithmetic mean",
+        "Period code": "1y",
+        "Resolution code": "1h",
+        "Sample duration": "1h",
+        "Orig. time res.": "1mn" if primary_src.get("needs_aggregation",
+                                                    primary_src.get("aggregation")) else "1h",
+        "Data level": "2",
+        "Version": "1",
+        "Version description": "initial revision",
+        "Acknowledgement": "Request acknowledgement details from data originator",
+        "Set type code": "TU",
+    }
+    if instr.get("inst_type"):
+        fills["Instrument type"] = instr["inst_type"]
+    if instr.get("inst_mfr"):
+        fills["Instrument manufacturer"] = instr["inst_mfr"]
+    if instr.get("inst_model"):
+        fills["Instrument model"] = instr["inst_model"]
+    if instr.get("inst_mfr") and instr.get("inst_model"):
+        fills["Instrument name"] = f"{instr['inst_mfr']}_{instr['inst_model']}"
+    # Serial number milik stasiun (STATION), bukan per sumber data
+    fills["Instrument serial number"] = STATION["instrument_serial"]
+    if instr.get("method_ref"):
+        fills["Method ref"] = instr["method_ref"]
+    if instr.get("inlet_type"):
+        fills["Inlet type"] = instr["inlet_type"]
+    if instr.get("inlet_desc"):
+        fills["Inlet description"] = instr["inlet_desc"]
+
+    col = parsed["metadata_column"]
+    new_metadata = []
+    seen_dupes = set()
+    kept_template_values = []
+    for raw in parsed["metadata"]:
+        key, tpl_value = template_parser.parse_metadata_line(raw)
+        if key is None:
+            new_metadata.append(raw)
+            continue
+        if key in seen_dupes:
+            # kemunculan berikutnya (mis. Originator ke-2) dikosongkan
+            new_metadata.append(template_parser.build_metadata_line(key, "", col))
+            continue
+        seen_dupes.add(key)
+        if key in fills:
+            new_metadata.append(
+                template_parser.build_metadata_line(key, str(fills[key]), col))
+        elif key in METADATA_BLANK_KEYS:
+            new_metadata.append(template_parser.build_metadata_line(key, "", col))
+        else:
+            kept_template_values.append(key)
+            new_metadata.append(raw)
+
+    # ---------- header tetap ----------
+    date_line = (
+        f"{start_dt.strftime('%Y %m %d')} {revision_dt.strftime('%Y %m %d')}"
+    )
+    fixed_header = [
+        None,  # NLHEAD, diisi setelah total diketahui
+        STATION["oname"],
+        STATION["org"],
+        STATION["sname"],
+        parsed["mname"],
+        parsed["ivol_nvol"],
+        date_line,
+        "0.041667",  # data sudah di-gap-fill per jam -> DX tetap
+        parsed["xname"],
+        str(nv),
+        " ".join(parsed["vscal"]),
+        " ".join(parsed["vmiss"]),
+        *parsed["vnames"],
+        parsed["nscoml"],
+        str(len(new_metadata) + 1),  # NNCOML, +1 baris judul kolom
+    ]
+    nlhead = len(fixed_header) + len(new_metadata) + 1
+    fixed_header[0] = f"{nlhead} 1001"
+
+    # ---------- data ----------
+    unknown_codes = set()
+    data_lines = []
+    n_valid = n_missing = n_invalid = 0
+
+    for h in grid_hours:
+        s_days = (h - ref_point).total_seconds() / 86400
+        e_days = s_days + 3600 / 86400
+        # Kolom pertama = starttime (variabel bebas), sisanya NV variabel
+        # dependen sesuai urutan VNAME (end_time, nilai, numflag).
+        tokens = [f"{s_days:.6f}"]
+
+        primary_row = series[primary_key].get(h)
+        if primary_row is None:
+            flag = FLAG_MISSING
+            n_missing += 1
+        else:
+            flag = derive_ebas_flag(primary_row, unknown_codes)
+            if flag == FLAG_MISSING:
+                n_missing += 1
+            elif flag == FLAG_INVALID:
+                n_invalid += 1
+            else:
+                n_valid += 1
+
+        for i in range(nv):
+            vname = parsed["vnames"][i]
+            low = vname.lower()
+            vmiss_tok = parsed["vmiss"][i]
+            if low.startswith("end_time"):
+                tokens.append(f"{e_days:.6f}")
+                continue
+            if low.startswith("numflag"):
+                tokens.append(f"{float(flag):.3f}")
+                continue
+            key = resolved.get(i, "")
+            if not key:
+                tokens.append(vmiss_tok)
+                continue
+            row = series[key].get(h)
+            value = row["value"] if row else None
+            conv = conversions.get(key)
+            if value is not None and conv:
+                value = conv(value)
+            tokens.append(_format_value(value, vmiss_tok))
+
+        data_lines.append(" ".join(tokens))
+
+    all_lines = fixed_header + new_metadata + [parsed["column_header"]] + data_lines
+    content = "\r\n".join(all_lines) + "\r\n"
+
+    # Verifikasi internal: baris ke-NLHEAD harus judul kolom
+    if all_lines[nlhead - 1] != parsed["column_header"]:
+        raise AssertionError("NLHEAD tidak sinkron dengan posisi judul kolom.")
+
+    mapping_summary = [
+        {"index": i, "vname": parsed["vnames"][i],
+         "component": template_parser.extract_component(parsed["vnames"][i]) or
+                      ("end_time" if parsed["vnames"][i].lower().startswith("end_time")
+                       else "numflag"),
+         "source": resolved.get(i, "")}
+        for i in range(nv)
+    ]
+
+    stats = {
+        "filename": filename,
+        "nlhead": nlhead,
+        "nv": nv,
+        "template": "ya (mengikuti template unggahan)",
+        "total_rows": len(grid_hours),
+        "valid": n_valid,
+        "missing": n_missing,
+        "invalid": n_invalid,
+        "unknown_alarm_codes": sorted(unknown_codes) if unknown_codes else [],
+        "start_date": start_dt.strftime("%Y-%m-%d %H:%M"),
+        "end_date": grid_hours[-1].strftime("%Y-%m-%d %H:%M"),
+        "mapping": mapping_summary,
+        "kept_template_metadata": kept_template_values,
+    }
+
+    return {"content": content, "filename": filename, "stats": stats}

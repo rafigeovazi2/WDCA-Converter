@@ -123,7 +123,7 @@
     {% endif %}
 
     <div class="card">
-      <form action="/convert" method="post">
+      <form action="/convert" method="post" enctype="multipart/form-data">
         <label for="parameter">Parameter</label>
         <select name="parameter" id="parameter">
           {% for key, p in parameters.items() %}
@@ -147,6 +147,21 @@
         </select>
         <div class="hint">
           Pilih tahun yang akan dikonversi. Satu file .nas per tahun per parameter.
+        </div>
+
+        <label for="template_file">Template WDCA (opsional)</label>
+        <input
+          type="file"
+          name="template_file"
+          id="template_file"
+          accept=".nas"
+        />
+        <div class="hint">
+          Kosongkan untuk mode cepat (struktur bawaan sistem).<br>
+          Isi dengan template .nas resmi terbaru dari WDCA agar hasil
+          konversi mengikuti struktur template tersebut, meskipun template
+          berubah. Sistem akan memetakan variabel template ke database dan
+          meminta konfirmasi Anda untuk variabel yang belum dikenali.
         </div>
 
         <button type="submit" {% if not db_exists or not all_years %}disabled{% endif %}>

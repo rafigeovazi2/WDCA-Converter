@@ -6,6 +6,8 @@ Panduan ini ditujukan untuk AI coding assistant atau developer manusia yang akan
 
 Aplikasi web internal (Flask) yang mengkonversi data pengukuran atmosfer dari database SQLite (`gawdata_full.db`) ke berkas EBAS NASA-Ames (`.nas`) siap unggah ke World Data Centre for Aerosols. Mendukung tiga parameter, yaitu PM10 dan PM2.5 yang tersimpan per jam serta ozon yang tersimpan per menit dan harus diagregasi ke per jam. Dipakai staf non-programmer melalui peramban di jaringan lokal stasiun.
 
+Sistem punya dua mode. Mode cepat memakai struktur bawaan `converter_core.py`. Mode template mem-parse template `.nas` yang diunggah staf lewat `template_parser.py`, mengusulkan pemetaan variabel dengan fuzzy matching, meminta konfirmasi staf, lalu menghasilkan berkas yang mengikuti struktur template.
+
 Untuk konteks lengkap dan alasan desain, baca `DOCUMENTATION.md`. Untuk quick start, baca `README.md`.
 
 ## Peta File
@@ -13,7 +15,9 @@ Untuk konteks lengkap dan alasan desain, baca `DOCUMENTATION.md`. Untuk quick st
 | File | Peran | Boleh diubah bebas |
 |---|---|---|
 | `converter_core.py` | Logika inti konversi DB ke NASA-Ames | Hati-hati, ini jantung sistem, lihat aturan di bawah |
-| `app.py` | Server web, routing, unduh berkas | Ya, relatif aman selama kontrak `converter_core.convert(db_path, param_key, year)` tidak berubah |
+| `template_parser.py` | Parser template `.nas` + fuzzy mapping variabel | Hati-hati, lihat aturan mode template |
+| `check_template_flow.py` | Self-check alur template (assert, tanpa framework) | Ya, tambahkan kasus baru di sini |
+| `app.py` | Server web, routing, unggah template, konfirmasi, unduh berkas | Ya, relatif aman selama kontrak `convert()` dan `build_from_template()` tidak berubah |
 | `templates/*.html` | Tampilan web | Ya, bebas |
 | `DataConverter.bat` | Peluncur Windows | Ya, bebas |
 | `gawdata_full.db` | Database sumber, 1.15 GB | Jangan diubah, dibuka read-only |
@@ -37,6 +41,24 @@ Untuk konteks lengkap dan alasan desain, baca `DOCUMENTATION.md`. Untuk quick st
 8. **Jangan konversi satuan apa pun.** Nilai dari database sudah dalam satuan akhir (ug/m3 untuk PM, tebakan nmol/mol untuk ozon). Konversi mg/m3 ke ug/m3 yang pernah dilakukan versi lama adalah bug serius yang membuat data salah 1000 kali lipat.
 
 9. **Metadata hanya diubah lewat STATION dan PARAM_CONFIG.** Logika penyusunan metadata generik untuk semua parameter. Menambah atau mengubah field metadata dilakukan pada `format_metadata_block()`, bukan dengan menyuntik teks di tempat lain.
+
+## Aturan Kritis untuk Mode Template (template_parser.py + build_from_template)
+
+1. **Parsing harus deterministik.** Posisi baris NASA-Ames 1001 itu tetap, baris 10 NV, baris 11 VSCAL, baris 12 VMISS, baris 13 sampai 12+NV VNAME, lalu NSCOML, NNCOML, metadata, dan baris terakhir header adalah judul kolom. Jangan menambah asumsi posisi baru tanpa memverifikasi terhadap `Template_PM.nas` (NV=7) dan `Template_Ozone.nas` (NV=3).
+
+2. **Fuzzy matching tidak boleh memetakan otomatis tanpa ambang.** Ambang di `template_parser.py`: skor minimal 0.75 untuk otomatis, 0.40 sampai 0.75 hanya sebagai saran yang harus dikonfirmasi staf, di bawah itu dianggap tidak dikenali. Jangan menaikkan ambang otomatis tanpa menguji dengan komponen asing seperti `black_carbon_absorption` yang harus tetap tidak terpetakan otomatis.
+
+3. **Variabel tak terpetakan diisi token VMISS, bukan dibuang.** Konversi tidak boleh gagal hanya karena satu variabel template tidak punya sumber data. Kolomnya diisi kode missing dan dilaporkan.
+
+4. **Format angka data diturunkan dari token VMISS** (jumlah desimalnya, dibatasi 2 sampai 6), token VMISS itu sendiri dipakai sebagai nilai missing. Jangan memakai format tetap agar tetap mengikuti template.
+
+5. **Konversi satuan eksplisit lewat UNIT_CONVERSIONS.** Saat ini hanya suhu C ke K. Jangan menambah konversi satuan lain tanpa konfirmasi staf dan kasus uji.
+
+6. **Nilai contoh template tidak boleh bocor.** Metadata stasiun milik contoh (NO0042G, Zeppelin, dan sejenisnya) wajib diganti dengan nilai STATION; kunci yang tidak dikenal sistem dipertahankan dari template tapi dilaporkan di halaman hasil, kunci pada `METADATA_BLANK_KEYS` dikosongkan. Kasus uji sudah memeriksa `NO0042G` dan `Zeppelin` tidak muncul.
+
+7. **Kontrak `build_from_template(db_path, template_lines, mapping, year)`** menerima `mapping` berbentuk `{index_variabel: source_key atau ''}`. Kosong berarti missing, bukan galat.
+
+8. **Self-check wajib lulus sebelum commit** perubahan pada parser atau generator: `python check_template_flow.py`.
 
 ## Cara Menguji Perubahan
 

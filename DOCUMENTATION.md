@@ -15,6 +15,7 @@ Dokumen ini adalah rujukan teknis lengkap untuk pemeliharaan dan pengembangan la
 9. [Deployment dan Jaringan](#9-deployment-dan-jaringan)
 10. [Troubleshooting](#10-troubleshooting)
 11. [Rencana Pengembangan](#11-rencana-pengembangan)
+12. [Konversi Berbasis Template](#12-konversi-berbasis-template)
 
 ---
 
@@ -194,3 +195,74 @@ Verifikasi struktur dilakukan dengan memastikan baris terakhir header adalah jud
 3. Tambahkan parameter baru (misalnya aerosol optical depth atau black carbon) cukup dengan entri baru pada `PARAM_CONFIG` selama pola datanya serupa.
 4. Integrasi pemeriksaan otomatis berkas keluaran terhadap template resmi sebagai verifikasi akhir sebelum submit.
 5. Kembangkan modul serupa untuk data radiasi (WRDC) dan gas rumah kaca (WDCGG) yang formatnya kemungkinan berbeda dari NASA-Ames.
+
+## 12. Konversi Berbasis Template
+
+Bagian ini menjelaskan mode template yang membuat sistem tidak lagi bergantung pada struktur yang ditulis tetap di kode.
+
+### 12.1 Masalah yang Diselesaikan
+
+Pada mode bawaan, struktur keluaran (NV, VNAME, VMISS, daftar 66 field metadata, urutan metadata) tersimpan di `converter_core.py`. Bila WDCA mengubah template, misalnya menambah kolom tekanan dan suhu seperti pada contoh template PM (NV=7) atau menambah field kalibrasi seperti pada template ozon, kode harus diedit ulang. Mode template memindahkan sumber kebenaran struktur ke berkas template yang diunggah staf, sehingga perubahan template tidak memerlukan perubahan kode.
+
+### 12.2 Alur Kerja
+
+```
+staf memilih parameter+tahun
+        |
+        v
+unggah template .nas  --->  template_parser.parse_template()
+        |                    (NLHEAD, NV, VSCAL, VMISS, VNAME,
+        |                     metadata, judul kolom)
+        v
+propose_mapping()  --->  fuzzy matching per variabel template
+        |                 auto (skor >= 0.75), saran (0.40..0.75),
+        |                 tidak dikenali (< 0.40)
+        v
+halaman konfirmasi  --->  staf memeriksa/mengubah usulan
+        |
+        v
+build_from_template()  --->  baca DB, gap fill, konversi satuan,
+        |                     susun header+metadata dari template,
+        |                     hitung NLHEAD/NNCOML otomatis
+        v
+berkas .nas siap unduh
+```
+
+### 12.3 Pemetaan Variabel (Fuzzy Matching)
+
+Setiap baris VNAME template diurai menjadi nama komponen dan satuan (misal `pm10_mass, ug/m3, Method ref=...` menjadi komponen `pm10_mass` dan satuan `ug/m3`). Variabel khusus `end_time` dan `numflag` ditangani sistem secara otomatis.
+
+Skor kemiripan dihitung dengan tiga sinyal yang digabung: normalisasi nama (`o3` menjadi `ozone`, `pm25` menjadi `pm25_mass` melalui tabel sinonim), rasio kemiripan urutan karakter `difflib.SequenceMatcher`, dan irisan token (Jaccard pada token nama). Bonus kecil diberikan bila satuan template sama dengan satuan sumber.
+
+| Rentang skor | Status | Perlakuan |
+|---|---|---|
+| >= 0.75 | otomatis | Dipetakan langsung, tetap bisa diubah staf |
+| 0.40 sampai 0.75 | perlu konfirmasi | Ditampilkan sebagai kandidat dengan skor |
+| < 0.40 | tidak dikenali | Ditampilkan untuk diputuskan staf |
+
+Variabel yang akhirnya tidak dipilih sumbernya tetap muncul pada berkas keluaran dengan isi token VMISS (kode missing), sehingga kegagalan memetakan satu variabel tidak membatalkan seluruh konversi.
+
+### 12.4 Aturan Penyusunan Keluaran
+
+| Elemen | Sumber pada mode template |
+|---|---|
+| NV, VSCAL, VMISS, VNAME, judul kolom, NSCOML, MNAME, XNAME | Disalin dari template |
+| Baris 2 sampai 4 (ONAME, ORG, SNAME) | STATION (identitas stasiun sendiri) |
+| Metadata `Key: Value` | Nilai stasiun/komputasi menggantikan nilai contoh template; kunci tak dikenal dipertahankan dan dilaporkan; kunci pada `METADATA_BLANK_KEYS` dikosongkan |
+| Format angka data | Jumlah desimal token VMISS (dibatasi 2 sampai 6) |
+| Suhu | Dikonversi C ke K bila template meminta Kelvin (`UNIT_CONVERSIONS`) |
+| NLHEAD, NNCOML | Dihitung ulang otomatis, diverifikasi dengan asersi internal |
+
+### 12.5 Sumber Data yang Dikenali (DATA_SOURCES)
+
+`pm10_mass`, `pm25_mass`, `ozone` (nilai pengukuran utama), serta variabel meteorologi dari `tblpm10`: `pressure` (BP), `temperature` (AT), `relative_humidity` (RH), `wind_speed` (WS), `wind_direction` (WD). Menambah sumber baru cukup menambah entri registry, tanpa mengubah logika.
+
+### 12.6 Pengujian
+
+Self-check `check_template_flow.py` memverifikasi: parsing kedua template resmi (NV=7 dan NV=3), hasil fuzzy mapping (pm10_mass, pressure, temperature, ozone otomatis; komponen asing `black_carbon_absorption` tidak terpetakan otomatis), konversi ozon via template dengan nilai identik mode bawaan, pengisian VMISS untuk variabel tak terpetakan, dan keutuhan mode cepat. Jalankan `python check_template_flow.py`, semua asersi lolos berarti alur sehat.
+
+### 12.7 Keterbatasan yang Diketahui
+
+1. Variabel yang belum ada di `DATA_SOURCES` selalu memerlukan keputusan staf; sistem tidak pernah menebak pemetaan lintas tabel secara diam-diam.
+2. Template dengan struktur waktu berbeda (misal DX bukan per jam) akan tetap ditulis per jam karena data di-gap-fill; kasus ini belum menjadi kebutuhan riil.
+3. Presisi flag mengikuti format tetap `0.xxx`; bila template menuntut presisi berbeda pada numflag, perlu penyesuaian kecil di loop data.

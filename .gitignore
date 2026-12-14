@@ -1,5 +1,14 @@
 gawdata_full.db
+Draft_Artikel.md
+Proposal_TA_Konten.md
+config.json
+sesi_build.md
 *.db
+*.db-shm
+*.db-wal
 *.docx
 *.doc
 *.pdf
+__pycache__/
+*.pyc
+outputs/
